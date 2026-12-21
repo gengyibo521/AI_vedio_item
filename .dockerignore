@@ -1,0 +1,32 @@
+# 版本控制与本地配置
+.git
+.gitignore
+.env
+.claude/
+.idea/
+.vscode/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 运行时数据（容器内会自己生成，不打进镜像）
+uploads/
+exports/
+app/data/chroma_db/
+app/data/chat_history/
+app/data/rag_md5.txt
+
+# 媒体文件
+*.mp4
+
+# 无关目录
+node_modules/
+商业计划书/
+docs/
+
+# Docker 自身
+Dockerfile
+.dockerignore
+
+# 注意：whisper_cache/ 故意不排除 —— 需要打进镜像

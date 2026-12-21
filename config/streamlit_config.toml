@@ -1,0 +1,7 @@
+# Streamlit配置
+[server]
+headless = true
+port = 8501
+
+# 文件上传配置
+max_upload_size = 500

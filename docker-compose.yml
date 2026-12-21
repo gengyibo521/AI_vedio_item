@@ -1,0 +1,15 @@
+services:
+  app:
+    image: ai-video-app:latest
+    build: .                    # 本地没有镜像时自动 build
+    container_name: ai-video-app
+    ports:
+      - "8501:8501"             # 左边是宿主机端口，右边是容器端口
+    volumes:
+      - ./uploads:/app/uploads          # 上传的视频持久化
+      - ./exports:/app/exports          # 导出的成片持久化
+      - ./appdata:/app/app/data         # RAG 库(chroma_db)、聊天记录持久化
+    environment:
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}   # 从同目录 .env 文件读取
+      - FFMPEG_PATH=ffmpeg                       # 容器内 ffmpeg 已在 PATH，显式声明更直观
+    restart: always              # 容器崩了/服务器重启后自动拉起

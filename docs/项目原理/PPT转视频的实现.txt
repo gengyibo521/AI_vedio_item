@@ -1,0 +1,90 @@
+## PPT 转视频功能实现讲解
+
+该功能的核心流程分为 **3 大阶段**，涉及 4 个核心模块：
+
+---
+
+### 一、整体架构
+
+```
+用户上传 .pptx 文件
+       ↓
+[UI层] app/ui/views/ppt_to_video.py  ← 前端交互（Streamlit）
+       ↓
+[核心层] app/core/ppt_to_video.py    ← 主转换引擎
+       ↓
+[依赖层] app/core/ppt_composer.py    ← PPT解析（python-pptx）
+         app/core/subtitle_generator.py ← 字幕生成（Whisper + FFmpeg）
+         app/core/video_editor.py       ← 视频剪辑工具（MoviePy）
+```
+
+---
+
+### 二、核心流程详解
+
+#### 阶段 1：PPT 解析与内容提取
+
+在 [`app/ui/views/ppt_to_video.py:46-83`](app/ui/views/ppt_to_video.py:46) 中，用户上传 `.pptx` 文件后：
+
+1. **解析 PPT 文件** — 使用 `python-pptx` 库的 `Presentation()` 读取文件
+2. **逐页提取内容** — 遍历每一页幻灯片，提取：
+   - **标题**（`title`）：取每页第一个短文本
+   - **正文内容**（`content`）：其余文本列表
+   - **演讲者备注**（`speaker_note`）：如果 PPT 中写了备注，直接作为讲解稿
+3. **构造结构化数据** — 将提取结果组装成统一的 `Dict` 格式，传给转换器
+
+#### 阶段 2：视频合成（核心）
+
+在 [`app/core/ppt_to_video.py:165-259`](app/core/ppt_to_video.py:165) 的 `convert()` 方法中，这是最关键的一步：
+
+**① 生成幻灯片画面（第 182-190 行）**
+
+调用 [`create_slide_image()`](app/core/ppt_to_video.py:56) 方法，使用 **PIL (Pillow)** 库在内存中绘制每一页幻灯片：
+- 创建 `1920×1080` 的 RGB 图像
+- 绘制蓝色顶部装饰条
+- 使用指定字体（默认 `simhei.ttf` 黑体）渲染标题和正文
+- 支持自动换行、项目符号绘制
+- 最终输出为 `numpy` 数组
+
+**② 生成语音讲解（第 193-196 行）**
+
+调用 [`text_to_speech()`](app/core/ppt_to_video.py:39) 方法，使用 **Edge TTS**（微软 Edge 浏览器的在线语音合成服务）：
+- 将每页的 `speaker_note`（讲解稿）转为 MP3 音频
+- 支持中文（`zh-CN-XiaoxiaoNeural`）和英文（`en-US-JennyNeural`）两种语音
+- 每页的幻灯片时长 = `max(音频时长 + 1秒, 默认8秒)`
+
+**③ 合成视频片段（第 204-217 行）**
+
+使用 **MoviePy** 库：
+- 将每页的图像数组包装为 `ImageClip`（静态图片视频片段）
+- 设置持续时间为该页的时长
+- 添加淡入/淡出转场效果（`vfx.FadeIn` / `vfx.FadeOut`）
+
+**④ 拼接输出（第 220-240 行）**
+- 用 `concatenate_videoclips()` 将所有片段拼接成完整视频
+- 用 `CompositeAudioClip()` 将所有音频按时间轴合并
+- 最终用 `write_videofile()` 导出为 H.264 编码的 MP4 文件（24fps）
+
+#### 阶段 3：字幕生成（可选）
+
+在 [`app/core/subtitle_generator.py`](app/core/subtitle_generator.py) 中，使用 **OpenAI Whisper** 语音识别模型：
+- 对生成的视频进行语音转文字（`transcribe_audio()`）
+- 生成 SRT 格式字幕文件（`generate_srt()`）
+- 通过 **FFmpeg** 将字幕硬编码到视频中（`compose_subtitles()`）
+
+---
+
+### 三、技术栈总结
+
+| 组件 | 技术 | 用途 |
+|------|------|------|
+| PPT 解析 | `python-pptx` | 读取 .pptx 文件内容 |
+| 画面渲染 | `Pillow (PIL)` | 在内存中绘制幻灯片图像 |
+| 语音合成 | `edge-tts` | 调用微软 Edge TTS 生成自然语音 |
+| 视频合成 | `MoviePy` | 将图片+音频合成为视频文件 |
+| 字幕识别 | `OpenAI Whisper` | 语音转文字生成字幕 |
+| 字幕合成 | `FFmpeg` | 将字幕嵌入视频 |
+
+### 四、一句话总结
+
+> **用户上传 PPT → 提取每页文字和备注 → 用 PIL 绘制画面 + Edge TTS 生成语音 → MoviePy 将画面和语音合成为 MP4 视频 → 可选 Whisper 生成字幕并用 FFmpeg 嵌入。**
